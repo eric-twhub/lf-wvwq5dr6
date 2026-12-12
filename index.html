@@ -93,7 +93,6 @@
 
     <div class="card">
       <div class="row"><span id="merchantLabel">店家</span><input id="merchant" placeholder="選填" autocomplete="off"></div>
-      <div class="chips" id="merchants" style="margin:4px 0 6px"></div>
       <div class="row"><span>時間</span><input id="datetime" type="datetime-local"></div>
       <div class="row"><span>備註</span><input id="note" placeholder="選填" autocomplete="off"></div>
     </div>
@@ -208,19 +207,9 @@ function renderForm() {
   $('toRow').classList.toggle('hidden', t !== '轉帳');
   $('lentRow').classList.toggle('hidden', t !== '代墊');
   if (t === '轉帳') $('to').innerHTML = groupedOptions(TO_TYPES, $('to').value);
-  $('merchantLabel').textContent = { '支出': '店家', '收入': '說明', '轉帳': '說明', '代墊': '幫誰付' }[t];
-  $('merchant').placeholder = { '支出': '選填', '收入': '例如 薪水', '轉帳': '選填', '代墊': '例如 同事' }[t];
-  renderMerchants();
+  $('merchantLabel').textContent = { '支出': '品項', '收入': '說明', '轉帳': '說明', '代墊': '幫誰付' }[t];
+  $('merchant').placeholder = { '支出': '例如 午餐、衛生紙（選填）', '收入': '例如 薪水', '轉帳': '選填', '代墊': '例如 同事' }[t];
   validate();
-}
-
-function renderMerchants() {
-  var t = state.type;
-  var list = t === '支出' ? state.data.merchants.filter(function (m) { return !state.category || m.category === state.category; }) : [];
-  $('merchants').innerHTML = list.slice(0, 12).map(function (m) {
-    return '<button data-m="' + esc(m.name) + '" data-c="' + esc(m.category) + '" data-a="' + esc(m.account || '') + '">' + esc(m.name) + '</button>';
-  }).join('');
-  $('merchants').classList.toggle('hidden', !list.length);
 }
 
 function renderToday(list) {
@@ -244,13 +233,6 @@ document.addEventListener('click', function (e) {
   var b = e.target.closest('button');
   if (!b) return;
   if (b.dataset.t) { state.type = b.dataset.t; renderForm(); }
-  else if (b.dataset.m) {
-    $('merchant').value = b.dataset.m;
-    if (b.dataset.c && state.type === '支出') { state.category = b.dataset.c; }
-    var k = b.dataset.a && typeOfAccount(b.dataset.a);
-    if (k && FROM_TYPES[state.type].indexOf(k) >= 0) { state.kind = k; renderForm(); $('account').value = b.dataset.a; }
-    renderForm(); $('amount').focus();
-  }
   else if (b.dataset.k) { state.kind = b.dataset.k; $('account').value = ''; renderForm(); }
   else if (b.dataset.c) { state.category = b.dataset.c; renderForm(); }
   else if (b.dataset.row) {
@@ -267,8 +249,11 @@ $('saveBtn').addEventListener('click', function () {
   btn.disabled = true; btn.textContent = '儲存中…';
   api('form.save', { entry: {
     type: state.type, amount: $('amount').value, category: state.category,
-    account: $('account').value, to: $('to').value, merchant: $('merchant').value,
-    datetime: $('datetime').value, note: $('note').value
+    account: $('account').value, to: $('to').value,
+    // 支出的「品項」寫進備註；店家欄留給發票或帳單自動補上
+    merchant: state.type === '支出' ? '' : $('merchant').value,
+    datetime: $('datetime').value,
+    note: state.type === '支出' ? [$('merchant').value.trim(), $('note').value.trim()].filter(String).join('；') : $('note').value
   } }).then(function (r) {
     btn.textContent = '儲存';
     toast('✅ 已記 #' + r.no + '｜' + r.summary);

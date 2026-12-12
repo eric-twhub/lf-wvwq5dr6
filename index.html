@@ -162,6 +162,20 @@ function optionHtml(a, selected) {
 function groupedOptions(types, selected) {
   return types.map(function (k) {
     var list = accountsOf([k]);
+    if (k === '信用卡') {
+      // 同一家銀行的卡合併繳費：每家銀行只列一個選項
+      var seen = {}, banks = [];
+      list.forEach(function (a) {
+        var b = a.group || a.name.split(/\s+/)[0];
+        if (!seen[b]) { seen[b] = { first: a, cards: [] }; banks.push(b); }
+        seen[b].cards.push(a.name.slice(b.length).trim() || a.name);
+      });
+      return banks.length ? '<optgroup label="信用卡（依銀行繳費）">' + banks.map(function (b) {
+        var x = seen[b];
+        var label = b === x.first.name ? b : b + (x.cards.length > 1 ? '（' + x.cards.join('、') + '）' : ' ' + x.cards[0]);
+        return '<option value="' + esc(x.first.name) + '"' + (x.first.name === selected ? ' selected' : '') + '>' + esc(label) + '</option>';
+      }).join('') + '</optgroup>' : '';
+    }
     return list.length ? '<optgroup label="' + k + '">' + list.map(function (a) { return optionHtml(a, selected); }).join('') + '</optgroup>' : '';
   }).join('');
 }

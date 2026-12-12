@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>記帳</title>
+<meta charset="utf-8">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="記帳">
+<meta name="theme-color" content="#f6f5f2">
+<style>
+  :root {
+    --bg: #f6f5f2; --card: #ffffff; --ink: #1f2328; --muted: #6b7280; --line: #e5e3de;
+    --accent: #2f6f4f; --accent-soft: #e4f0e9; --expense: #b4472f; --income: #2f6f4f; --transfer: #3a5a8c;
+    --radius: 14px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #16181b; --card: #1f2226; --ink: #eceae6; --muted: #9aa0a6; --line: #30343a;
+      --accent: #6fbf94; --accent-soft: #233229; --expense: #e58a74; --income: #6fbf94; --transfer: #8fb0e3; }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.45 -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", sans-serif;
+    padding: env(safe-area-inset-top) 0 calc(96px + env(safe-area-inset-bottom)); }
+  main { max-width: 520px; margin: 0 auto; padding: 12px 14px; }
+  .seg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; background: var(--line);
+    padding: 4px; border-radius: 12px; }
+  .seg button { border: 0; background: transparent; color: var(--muted); font: inherit; font-weight: 600;
+    padding: 9px 0; border-radius: 9px; }
+  .seg button.on { background: var(--card); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+  .amount { display: flex; align-items: baseline; gap: 6px; margin: 18px 4px 6px; }
+  .amount span { font-size: 22px; color: var(--muted); }
+  .amount input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--ink);
+    font-size: 44px; font-weight: 700; font-variant-numeric: tabular-nums; outline: none; }
+  .t-支出 .amount input { color: var(--expense); }
+  .t-收入 .amount input { color: var(--income); }
+  .t-轉帳 .amount input, .t-代墊 .amount input { color: var(--transfer); }
+  .card { background: var(--card); border-radius: var(--radius); padding: 12px; margin-top: 12px; border: 1px solid var(--line); }
+  .label { font-size: 13px; color: var(--muted); margin: 0 2px 8px; }
+  .cats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  .cats button { border: 1px solid var(--line); background: transparent; color: var(--ink); border-radius: 12px;
+    padding: 8px 2px; font: inherit; font-size: 12px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+  .cats button b { font-size: 22px; font-weight: normal; }
+  .cats button.on { border-color: var(--accent); background: var(--accent-soft); }
+  .chips { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
+  .chips::-webkit-scrollbar { display: none; }
+  .chips button { flex: none; border: 1px solid var(--line); background: transparent; color: var(--ink);
+    border-radius: 999px; padding: 6px 12px; font: inherit; font-size: 14px; }
+  .chips button.on { border-color: var(--accent); background: var(--accent-soft); }
+  .row { display: flex; align-items: center; gap: 10px; padding: 8px 2px; border-top: 1px solid var(--line); }
+  .row:first-of-type { border-top: 0; }
+  .row > span { width: 72px; flex: none; color: var(--muted); font-size: 14px; }
+  .row input, .row select { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--ink); font: inherit;
+    padding: 4px 0; outline: none; }
+  .arrow { text-align: center; color: var(--muted); font-size: 13px; }
+  .hidden { display: none !important; }
+  .save { position: fixed; left: 0; right: 0; bottom: 0; padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
+    background: linear-gradient(transparent, var(--bg) 30%); }
+  .save button { display: block; width: 100%; max-width: 520px; margin: 0 auto; border: 0; border-radius: 14px;
+    background: var(--accent); color: #fff; font: inherit; font-size: 18px; font-weight: 700; padding: 15px; }
+  .save button:disabled { opacity: .5; }
+  .toast { position: fixed; left: 50%; bottom: calc(86px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+    background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 12px; font-size: 14px;
+    max-width: 90vw; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .toast.show { opacity: 1; }
+  .today .item { display: flex; align-items: center; gap: 8px; padding: 8px 2px; border-top: 1px solid var(--line); font-size: 14px; }
+  .today .item:first-of-type { border-top: 0; }
+  .today .item .m { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .today .item .a { font-variant-numeric: tabular-nums; font-weight: 600; }
+  .today .item button { border: 0; background: transparent; color: var(--muted); font-size: 18px; padding: 0 4px; }
+  .empty { color: var(--muted); font-size: 14px; padding: 4px 2px; }
+  .loading { text-align: center; color: var(--muted); padding: 60px 0; }
+</style>
+</head>
+<body>
+<main id="app" class="t-支出">
+  <div class="loading" id="loading">載入中…</div>
+  <div id="form" class="hidden">
+    <div class="seg" id="types"></div>
+
+    <div class="amount"><span>NT$</span><input id="amount" inputmode="decimal" placeholder="0" autocomplete="off"></div>
+
+    <div class="card" id="catCard">
+      <div class="label">分類</div>
+      <div class="cats" id="cats"></div>
+    </div>
+
+    <div class="card">
+      <div class="row"><span id="acctLabel">付款</span><select id="account"></select></div>
+      <div class="row" id="toRow"><span>轉入</span><select id="to"></select></div>
+      <div class="row hidden" id="lentRow"><span>轉入</span><input value="代墊款（待收回）" disabled></div>
+    </div>
+
+    <div class="card">
+      <div class="row"><span id="merchantLabel">店家</span><input id="merchant" placeholder="選填" autocomplete="off"></div>
+      <div class="chips" id="merchants" style="margin:4px 0 6px"></div>
+      <div class="row"><span>時間</span><input id="datetime" type="datetime-local"></div>
+      <div class="row"><span>備註</span><input id="note" placeholder="選填" autocomplete="off"></div>
+    </div>
+
+    <div class="card today">
+      <div class="label">今天用表單記的</div>
+      <div id="today"></div>
+    </div>
+  </div>
+</main>
+<div class="save"><button id="saveBtn" disabled>儲存</button></div>
+<div class="toast" id="toast"></div>
+
+<script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<script>
+// ===== 設定：換成你自己的值 =====
+var LIFF_ID = 'YOUR_LIFF_ID';
+var API_URL = 'https://script.google.com/macros/s/AKfycbzjeMmt90n2fLOIwnHoWuaxzdJoVWacOdoBsa_C4J2e3nJ4Q2RI6uX4j33ph6vYPjY/exec';
+// =================================
+
+var EMOJI = { '餐飲': '🍜', '買菜': '🥬', '日用品': '🧻', '交通': '🚇', '購物': '🛍️', '娛樂': '🎬', '居家': '🏠',
+  '醫療保健': '💊', '教育': '📚', '旅遊': '✈️', '訂閱服務': '📺', '通訊': '📱', '保險': '🛡️', '稅費': '🧾', '其他': '📦',
+  '薪資': '💼', '獎金': '🎁', '投資收益': '📈', '回饋': '💳', '其他收入': '💰' };
+
+/** 呼叫記帳小幫手；用 text/plain 避免 CORS 預檢。 */
+function api(action, extra) {
+  var body = Object.assign({ action: action, idToken: liff.getIDToken() }, extra || {});
+  return fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) })
+    .then(function (res) { return res.json(); })
+    .then(function (r) { if (!r.ok) throw new Error(r.error || '發生錯誤'); return r.data; });
+}
+
+var TYPES = ['支出', '收入', '轉帳', '代墊'];
+var state = { type: new URLSearchParams(location.search).get('type') || '支出', category: '', data: null };
+if (TYPES.indexOf(state.type) < 0) state.type = '支出';
+var $ = function (id) { return document.getElementById(id); };
+
+function toast(msg) {
+  var t = $('toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toast._t); toast._t = setTimeout(function () { t.classList.remove('show'); }, 2600);
+}
+
+function fmt(n) { return Number(String(n).replace(/,/g, '')).toLocaleString(); }
+
+// 帳戶類型：哪些可以當付款／轉出／轉入
+var FROM_TYPES = {
+  '支出': ['信用卡', '現金', '電子支付', '儲值卡', '銀行'],
+  '收入': ['銀行', '現金', '電子支付'],
+  '轉帳': ['銀行', '現金', '電子支付', '儲值卡', '代墊款'],
+  '代墊': ['信用卡', '現金', '銀行', '電子支付']
+};
+var TO_TYPES = ['銀行', '現金', '信用卡', '電子支付', '儲值卡', '代墊款'];
+
+function accountOptions(types, selected) {
+  var list = state.data.accounts.filter(function (a) { return types.indexOf(a.type) >= 0; })
+    .sort(function (a, b) { return (b.used - a.used) || (types.indexOf(a.type) - types.indexOf(b.type)); });
+  return list.map(function (a) {
+    var label = a.name + (a.last4 ? ' •' + a.last4 : '') + '（' + a.type + '）';
+    return '<option value="' + esc(a.name) + '"' + (a.name === selected ? ' selected' : '') + '>' + esc(label) + '</option>';
+  }).join('');
+}
+
+function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+
+function renderTypes() {
+  $('types').innerHTML = TYPES.map(function (t) {
+    return '<button data-t="' + t + '" class="' + (t === state.type ? 'on' : '') + '">' + t + '</button>';
+  }).join('');
+  $('app').className = 't-' + state.type;
+}
+
+function renderForm() {
+  renderTypes();
+  var t = state.type;
+  var cats = t === '收入' ? state.data.income : state.data.expense;
+  $('catCard').classList.toggle('hidden', t === '轉帳' || t === '代墊');
+  if (cats.indexOf(state.category) < 0) state.category = '';
+  $('cats').innerHTML = cats.map(function (c) {
+    return '<button data-c="' + c + '" class="' + (c === state.category ? 'on' : '') + '"><b>' + (EMOJI[c] || '📦') + '</b>' + c + '</button>';
+  }).join('');
+  var cur = $('account').value;
+  $('account').innerHTML = accountOptions(FROM_TYPES[t], cur);
+  $('acctLabel').textContent = { '支出': '付款', '收入': '入帳', '轉帳': '轉出', '代墊': '用什麼付' }[t];
+  $('toRow').classList.toggle('hidden', t !== '轉帳');
+  $('lentRow').classList.toggle('hidden', t !== '代墊');
+  if (t === '轉帳') $('to').innerHTML = accountOptions(TO_TYPES, $('to').value);
+  $('merchantLabel').textContent = { '支出': '店家', '收入': '說明', '轉帳': '說明', '代墊': '幫誰付' }[t];
+  $('merchant').placeholder = { '支出': '選填', '收入': '例如 薪水', '轉帳': '選填', '代墊': '例如 同事' }[t];
+  renderMerchants();
+  validate();
+}
+
+function renderMerchants() {
+  var t = state.type;
+  var list = t === '支出' ? state.data.merchants.filter(function (m) { return !state.category || m.category === state.category; }) : [];
+  $('merchants').innerHTML = list.slice(0, 12).map(function (m) {
+    return '<button data-m="' + esc(m.name) + '" data-c="' + esc(m.category) + '" data-a="' + esc(m.account || '') + '">' + esc(m.name) + '</button>';
+  }).join('');
+  $('merchants').classList.toggle('hidden', !list.length);
+}
+
+function renderToday(list) {
+  $('today').innerHTML = list.length ? list.map(function (x) {
+    var flow = x.to ? x.account + ' → ' + x.to : (x.category || '') + '｜' + (x.account || '');
+    return '<div class="item"><span class="m">' + esc(x.time) + ' ' + esc(x.merchant) + '<br><small style="color:var(--muted)">' +
+      esc(flow) + '</small></span><span class="a">' + (x.type === '收入' ? '+' : '') + fmt(x.amount) +
+      '</span><button data-row="' + x.row + '" data-key="' + esc(x.key) + '" title="刪除">✕</button></div>';
+  }).join('') : '<div class="empty">還沒有</div>';
+}
+
+function validate() {
+  var amt = Number(String($('amount').value).replace(/[^\d.]/g, ''));
+  var ok = amt > 0 && $('account').value &&
+    ((state.type === '支出' || state.type === '收入') ? !!state.category : true) &&
+    (state.type !== '轉帳' || ($('to').value && $('to').value !== $('account').value));
+  $('saveBtn').disabled = !ok;
+}
+
+document.addEventListener('click', function (e) {
+  var b = e.target.closest('button');
+  if (!b) return;
+  if (b.dataset.t) { state.type = b.dataset.t; renderForm(); }
+  else if (b.dataset.m) {
+    $('merchant').value = b.dataset.m;
+    if (b.dataset.c && state.type === '支出') { state.category = b.dataset.c; }
+    if (b.dataset.a && [].some.call($('account').options, function (o) { return o.value === b.dataset.a; })) $('account').value = b.dataset.a;
+    renderForm(); $('amount').focus();
+  }
+  else if (b.dataset.c) { state.category = b.dataset.c; renderForm(); }
+  else if (b.dataset.row) {
+    if (!confirm('刪除這筆？')) return;
+    api('form.delete', { row: Number(b.dataset.row), key: b.dataset.key })
+      .then(function (r) { renderToday(r.today); toast('已刪除'); })
+      .catch(function (err) { toast('⚠️ ' + err.message); });
+  }
+});
+['amount', 'account', 'to'].forEach(function (id) { $(id).addEventListener('input', validate); $(id).addEventListener('change', validate); });
+
+$('saveBtn').addEventListener('click', function () {
+  var btn = $('saveBtn');
+  btn.disabled = true; btn.textContent = '儲存中…';
+  api('form.save', { entry: {
+    type: state.type, amount: $('amount').value, category: state.category,
+    account: $('account').value, to: $('to').value, merchant: $('merchant').value,
+    datetime: $('datetime').value, note: $('note').value
+  } }).then(function (r) {
+    btn.textContent = '儲存';
+    toast('✅ 已記 #' + r.no + '｜' + r.summary);
+    $('amount').value = ''; $('merchant').value = ''; $('note').value = '';
+    $('datetime').value = nowLocal();
+    renderToday(r.today); validate();
+  }).catch(function (err) {
+    btn.textContent = '儲存'; validate(); toast('⚠️ ' + err.message);
+  });
+});
+
+function nowLocal() {
+  var d = new Date(), p = function (n) { return ('0' + n).slice(-2); };
+  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + 'T' + p(d.getHours()) + ':' + p(d.getMinutes());
+}
+
+function fail(msg) { $('loading').textContent = '⚠️ ' + msg; }
+
+function typeFromUrl() {
+  var q = new URLSearchParams(location.search);
+  var t = q.get('type');
+  if (!t && q.get('liff.state')) t = new URLSearchParams(q.get('liff.state').replace(/^[^?]*\?/, '')).get('type');
+  return TYPES.indexOf(t) >= 0 ? t : '支出';
+}
+
+liff.init({ liffId: LIFF_ID }).then(function () {
+  state.type = typeFromUrl();
+  if (!liff.isLoggedIn()) { liff.login({ redirectUri: location.href }); return new Promise(function () {}); }
+  return api('form.get');
+}).then(function (data) {
+  state.data = data;
+  $('datetime').value = data.now;
+  $('loading').classList.add('hidden');
+  $('form').classList.remove('hidden');
+  renderForm();
+  renderToday(data.today);
+}).catch(function (err) {
+  fail('載入失敗：' + (err && err.message || err));
+});
+</script>
+</body>
+</html>

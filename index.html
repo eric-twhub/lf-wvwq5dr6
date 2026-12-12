@@ -85,6 +85,7 @@
     </div>
 
     <div class="card">
+      <div class="chips" id="kinds" style="margin:2px 0 8px"></div>
       <div class="row"><span id="acctLabel">付款</span><select id="account"></select></div>
       <div class="row" id="toRow"><span>轉入</span><select id="to"></select></div>
       <div class="row hidden" id="lentRow"><span>轉入</span><input value="代墊款（待收回）" disabled></div>
@@ -126,7 +127,7 @@ function api(action, extra) {
 }
 
 var TYPES = ['支出', '收入', '轉帳', '代墊'];
-var state = { type: new URLSearchParams(location.search).get('type') || '支出', category: '', data: null };
+var state = { type: new URLSearchParams(location.search).get('type') || '支出', category: '', kind: '', data: null };
 if (TYPES.indexOf(state.type) < 0) state.type = '支出';
 var $ = function (id) { return document.getElementById(id); };
 
@@ -146,13 +147,36 @@ var FROM_TYPES = {
 };
 var TO_TYPES = ['銀行', '現金', '信用卡', '電子支付', '儲值卡', '代墊款'];
 
-function accountOptions(types, selected) {
-  var list = state.data.accounts.filter(function (a) { return types.indexOf(a.type) >= 0; })
+var KIND_ICON = { '信用卡': '💳', '現金': '💵', '儲值卡': '🎫', '電子支付': '📱', '銀行': '🏦', '代墊款': '🤝' };
+
+function accountsOf(types) {
+  return state.data.accounts.filter(function (a) { return types.indexOf(a.type) >= 0; })
     .sort(function (a, b) { return (b.used - a.used) || (types.indexOf(a.type) - types.indexOf(b.type)); });
-  return list.map(function (a) {
-    var label = a.name + (a.last4 ? ' •' + a.last4 : '') + '（' + a.type + '）';
-    return '<option value="' + esc(a.name) + '"' + (a.name === selected ? ' selected' : '') + '>' + esc(label) + '</option>';
+}
+
+function optionHtml(a, selected) {
+  var label = a.name + (a.last4 ? ' •' + a.last4 : '');
+  return '<option value="' + esc(a.name) + '"' + (a.name === selected ? ' selected' : '') + '>' + esc(label) + '</option>';
+}
+
+/** 依類型分組的選單（轉入帳戶用）。 */
+function groupedOptions(types, selected) {
+  return types.map(function (k) {
+    var list = accountsOf([k]);
+    return list.length ? '<optgroup label="' + k + '">' + list.map(function (a) { return optionHtml(a, selected); }).join('') + '</optgroup>' : '';
   }).join('');
+}
+
+/** 這個記帳類型可用的付款類型，依使用次數排序。 */
+function kindsFor(types) {
+  var used = {};
+  state.data.accounts.forEach(function (a) { if (types.indexOf(a.type) >= 0) used[a.type] = (used[a.type] || 0) + a.used + 0.001; });
+  return Object.keys(used).sort(function (a, b) { return (used[b] - used[a]) || (types.indexOf(a) - types.indexOf(b)); });
+}
+
+function typeOfAccount(name) {
+  var a = state.data.accounts.filter(function (x) { return x.name === name; })[0];
+  return a ? a.type : '';
 }
 
 function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -174,11 +198,16 @@ function renderForm() {
     return '<button data-c="' + c + '" class="' + (c === state.category ? 'on' : '') + '"><b>' + (EMOJI[c] || '📦') + '</b>' + c + '</button>';
   }).join('');
   var cur = $('account').value;
-  $('account').innerHTML = accountOptions(FROM_TYPES[t], cur);
+  var kinds = kindsFor(FROM_TYPES[t]);
+  if (kinds.indexOf(state.kind) < 0) state.kind = kinds.indexOf(typeOfAccount(cur)) >= 0 ? typeOfAccount(cur) : kinds[0] || '';
+  $('kinds').innerHTML = kinds.map(function (k) {
+    return '<button data-k="' + k + '" class="' + (k === state.kind ? 'on' : '') + '">' + (KIND_ICON[k] || '') + ' ' + k + '</button>';
+  }).join('');
+  $('account').innerHTML = accountsOf([state.kind]).map(function (a) { return optionHtml(a, cur); }).join('');
   $('acctLabel').textContent = { '支出': '付款', '收入': '入帳', '轉帳': '轉出', '代墊': '用什麼付' }[t];
   $('toRow').classList.toggle('hidden', t !== '轉帳');
   $('lentRow').classList.toggle('hidden', t !== '代墊');
-  if (t === '轉帳') $('to').innerHTML = accountOptions(TO_TYPES, $('to').value);
+  if (t === '轉帳') $('to').innerHTML = groupedOptions(TO_TYPES, $('to').value);
   $('merchantLabel').textContent = { '支出': '店家', '收入': '說明', '轉帳': '說明', '代墊': '幫誰付' }[t];
   $('merchant').placeholder = { '支出': '選填', '收入': '例如 薪水', '轉帳': '選填', '代墊': '例如 同事' }[t];
   renderMerchants();
@@ -218,9 +247,11 @@ document.addEventListener('click', function (e) {
   else if (b.dataset.m) {
     $('merchant').value = b.dataset.m;
     if (b.dataset.c && state.type === '支出') { state.category = b.dataset.c; }
-    if (b.dataset.a && [].some.call($('account').options, function (o) { return o.value === b.dataset.a; })) $('account').value = b.dataset.a;
+    var k = b.dataset.a && typeOfAccount(b.dataset.a);
+    if (k && FROM_TYPES[state.type].indexOf(k) >= 0) { state.kind = k; renderForm(); $('account').value = b.dataset.a; }
     renderForm(); $('amount').focus();
   }
+  else if (b.dataset.k) { state.kind = b.dataset.k; $('account').value = ''; renderForm(); }
   else if (b.dataset.c) { state.category = b.dataset.c; renderForm(); }
   else if (b.dataset.row) {
     if (!confirm('刪除這筆？')) return;
